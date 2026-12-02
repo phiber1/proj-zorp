@@ -47,7 +47,7 @@ A joystick works through a PiKey-10.
 - Shoot down each WAVE's quota of saucers (6, later 9) and your ship
   blasts off to the next.
 - A saucer dead ahead, or one of its bombs, costs a ship. You start with
-  three, and earn one more every 5,000 points.
+  three ships, and earn an extra ship every 5,000 points.
 - Every fourth WAVE, the mothership: shoot out its five weapon pods. They
   take turns flashing and dropping bombs; a pod turns red when it's nearly
   gone. At the end of their range your shots climb straight up.
