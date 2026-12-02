@@ -60,9 +60,20 @@ build/zorp.c10: build/zorp.raw build/mkc10
 run: build/zorp.c10
 	$(EMU) --ram 20 --type 'CLOADM\nEXEC\n' $<
 
-# Headless checks (needs the emulator's harness and ROMs: VMC10=...)
-check: build/zorp.c10
+# Headless checks (needs the emulator's harness and ROMs: VMC10=...);
+# then the sync check: the picture's switches held to their scanlines with
+# the events at 8 places in them (where a player's SPACE at the title
+# happens to start the timer), each a build of its own
+PHASES  := 0 7 14 21 28 35 42 49
+check: build/zorp.c10 $(foreach k,$(PHASES),build/phase/$(k)/zorp.c10)
 	VMC10=$(VMC10) python3 tests/check.py build/zorp.c10
+	VMC10=$(VMC10) python3 tests/sync.py $(foreach k,$(PHASES),build/phase/$(k)/zorp.c10)
+build/phase/%/zorp.c10: src/zorp.asm build/zorp_spr.inc build/zorp_road.inc $(ENGSRC) build/mkc10
+	mkdir -p build/phase/$*
+	$(CC) $(CPPFLAGS) -DPHASE=$* $(CPPDEFS) $< -o build/phase/$*/zorp.s
+	cd build/phase/$* && asl -q -L -U zorp.s
+	p2bin -q -r '$$$(LOAD)-$$' build/phase/$*/zorp.p build/phase/$*/zorp.raw
+	build/mkc10 build/phase/$*/zorp.raw $@ ZORP $(LOAD) $(LOAD)
 
 # The one-pager: docs/onepager.html -> docs/zorp.pdf (headless Chromium;
 # the pictures in docs/img come from tools/shots.py: make shots)

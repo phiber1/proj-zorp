@@ -139,6 +139,9 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                                         ; ... in the picture is chance
                 ldd     FRC             ; the first event soon
                 addd    #1000
+#ifdef PHASE
+                addd    #PHASE          ; (a test: the events' place in their
+#endif                                  ; ... scanlines moved, see make check)
                 std     sp_dnext
                 std     OCR
                 ldaa    TCSR            ; (clear a stale flag)

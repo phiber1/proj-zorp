@@ -60,7 +60,9 @@ A joystick works through a PiKey-10.
     make            # build/zorp.c10, the cassette image (CLOADM, EXEC)
     make run        # in the emulator (VMC10=path to vmc10-linux, default ~/vmc10-linux)
     make check      # headless checks: the picture, play, the mothership,
-                    # GAME OVER, extra ships, the engines' flare
+                    # GAME OVER, extra ships, the engines' flare, the sound;
+                    # and the picture held in sync wherever its switches
+                    # fall in a scanline (8 test builds)
     make release    # release/: the release build and the one-pager
 
 You'll need:
