@@ -79,10 +79,11 @@ build/phase/%/zorp.c10: src/zorp.asm build/zorp_spr.inc build/zorp_road.inc $(EN
 # the pictures in docs/img come from tools/shots.py: make shots)
 CHROME  ?= chromium
 docs: docs/zorp.pdf
-docs/zorp.pdf: docs/onepager.html $(wildcard docs/img/*.png)
-	$(CHROME) --headless --disable-gpu --no-pdf-header-footer --print-to-pdf=$@ $<
-shots: build/zorp.c10
-	VMC10=$(VMC10) python3 tools/shots.py build/zorp.c10
+docs/zorp.pdf: docs/onepager.html $(wildcard docs/img/*.png) | build
+	$(CHROME) --headless --disable-gpu --no-pdf-header-footer \
+	    --user-data-dir=$(abspath build/chrome) --print-to-pdf=$@ $<
+shots: build/phase/0/zorp.c10
+	VMC10=$(VMC10) python3 tools/shots.py build/phase/0/zorp.c10
 
 # The release: a DEBUG=0 build and the one-pager, in release/ (kept in
 # the repository)
