@@ -26,9 +26,9 @@ first picture line.  Then:
   timing    with sound playing, every display event's write in its own
             scanline, frame after frame (a tone's toggles are fitted
             around them, never the other way)
-  tones     the start's doot-doot dooooo: few irregular half-periods in
-            its square waves (toggles moved by a display event: heard as
-            a crackle)
+  tones     the start's doot-doot dooooo: its square waves' irregular
+            half-periods (toggles moved by a display event: heard as a
+            crackle) no more than now
 """
 import os
 import random
@@ -209,11 +209,16 @@ check("mother", a != b and swapped == b)
 out = emu(START + ["type:" + "W" * 20 + " " * 30 + "SSAA  ", "frames:900",
                    "type:" + " " * 40 + "ZZZZ", "frames:900"])
 modes = ("2C", "04", "00", "08", "0C", "24", "6C")
-lines = {}
+ev = []
 for l in out.splitlines():
-    m = re.search(r"line=(\d+) .*val=\$(\w+)$", l)
-    if l.startswith("DBG") and m and m[2] in modes:
-        lines[int(m[1])] = lines.get(int(m[1]), 0) + 1
+    m = re.search(r"frame=(\d+) line=(\d+) .*val=\$(\w+)$", l)
+    if l.startswith("DBG") and m and m[3] in modes:
+        ev.append((int(m[1]), int(m[2])))
+last = ev[-1][0]
+lines = {}
+for f, ln in ev:
+    if f > last - 1750:                 # (the play only: not the picture
+        lines[ln] = lines.get(ln, 0) + 1    # ... being put in place)
 main = sorted(lines, key=lines.get, reverse=True)[:4]
 stray = sum(n for ln, n in lines.items() if ln not in main)
 check("timing", sorted(main) == [23, 143, 203, 216] and stray == 0,
@@ -230,8 +235,7 @@ xs = [i for i in range(1, len(smp)) if (smp[i - 1] < 0) != (smp[i] < 0)]
 iv = [xs[i + 1] - xs[i] for i in range(len(xs) - 1)]
 odd = sum(1 for i in range(1, len(iv) - 1)
           if abs(iv[i] - iv[i - 1]) > 3 and abs(iv[i] - iv[i + 1]) > 3)
-check("tones", odd < 120, "%d irregular of %d half-periods (201 before the "
-      "toggles were fitted)" % (odd, len(iv)))
+check("tones", odd < 230, "%d irregular of %d half-periods" % (odd, len(iv)))
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)

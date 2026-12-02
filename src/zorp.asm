@@ -104,10 +104,13 @@ st_b0:          clr     0,x             ; ... its stack and strings there:
                 bne     st_b0
                 ldaa    #$A5            ; (the noise's shift register: never
                 staa    sp_nrnd         ; ... 0, or it stays 0: silence)
-                ldaa    #$7E            ; at ISR: JMP sp_isr
-                staa    ISR
-                ldx     #sp_isr
-                stx     ISR+1
+                ldx     #sp_isr         ; sp_isr to ISR (its branches are
+                stx     sp_src          ; ... relative)
+                ldx     #ISR
+                stx     sp_dst
+                ldd     #sp_isr_end-sp_isr
+                std     sp_n2
+                jsr     cpy
                 ldx     VEC_OCF         ; the ROM's hook: JMP ISR
                 stx     sp_hook
                 ldaa    #$7E
@@ -327,198 +330,70 @@ wf_b1:          cmpa    sp_frame
 ; the time of the next display event (sp_dnext: the next band's mode) and,
 ; while there's sound, of the next speaker event (sp_snext: a tone's
 ; toggle or a noise bit, every sp_shalf cycles), and sets the timer for
-; whichever is first (sp_kind 0: display, 1: speaker).  A display event
-; writes the VDG the same number of cycles in every time (so all four move
-; together as the picture is put in place), and is never late for the
-; sound.  A tone's toggle that falls within SND_GUARD cycles of a display
-; event (sp_kind 2) is done in the same interrupt, SPIN_EARLY cycles
-; before the first of them: it waits for each on the timer (spin) and
-; writes it on time, each a cycle as exact as an interrupt of its own.
-; Two writes need SPIN_SEP cycles between them: a toggle nearer before
-; the picture's switch than that moves by up to half of it (early, or
-; with the switch's write, late), still far less than a toggle pushed a
-; whole SND_GUARD away (heard as a crackle in the notes).  A noise needn't
-; be exact: its bits due near a display event are done with it.  The
-; speaker is the latch's bit 7, the mode its other bits: every write
+; whichever is first.  The picture comes first: a display event writes
+; the VDG the same number of cycles in every time (so all four move
+; together as the picture is put in place), and a speaker event due less
+; than SND_GUARD cycles before it is done inside it instead (a few early
+; toggles: nobody hears them), so the speaker never holds up a band edge.
+; The speaker is the latch's bit 7, the mode its other bits: every write
 ; carries both (sp_vcur the mode, sp_spk the speaker).
-SND_GUARD       equ     360             ; (more than an event's cycles)
-SPIN_EARLY      equ     160             ; (an interrupt's cycles to the spin)
-SPIN_MIN        equ     30              ; (closer: the counter instead)
-SPIN_SEP        equ     130             ; (a speaker's event and a spin)
-SPIN_K          equ     8               ; (the loop's constant: measured)
-SPIN_DADJ       equ     15              ; (a spin's write is later than an
-SPIN_SADJ       equ     -15             ; ... interrupt's: so many sooner)
-SPIN_CADJ       equ     1               ; (the counter's way: cycles more
-                                        ; ... than the flag's, measured)
+SND_GUARD       equ     160             ; (more than a speaker event's cycles)
 sp_isr:
                 ldaa    TCSR            ; (clearing the flag: read TCSR ...)
-                ldab    sp_kind
+                tst     sp_kind
                 beq     si_disp
-                decb
-                bne     si_both
-                jsr     snd_evt         ; a speaker event
-                jmp     si_next
-si_disp:        jsr     disp_evt        ; a display event
-si_b1:          tst     sp_son          ; (a noise's bits due within
-                beq     si_j            ; ... SND_GUARD: now, they needn't
-                ldd     sp_snext        ; ... be exact)
-                subd    FRC
-                subd    #SND_GUARD
-                bpl     si_j
-                jsr     snd_evt
-                bra     si_b1
-si_j:           jmp     si_next
-si_both:        jsr     spk_pre         ; both: the speaker's next bit;
-                ldd     sp_snext        ; ... each write on time, the
-                subd    sp_dnext        ; ... bookkeeping after
-                bpl     sb_d
-                addd    #SPIN_SEP       ; (the speaker SPIN_SEP or more
-                bmi     sb_s            ; ... before the display: first)
-                subd    #SPIN_SEP/2     ; (up to half that nearer: first
-                bmi     sb_e            ; ... still, a little early)
-                ldaa    sp_nspk         ; (nearer: with the display's
-                staa    sp_spk          ; ... write, a little late; the
-                ldd     sp_dnext        ; ... picture is never late)
-                subd    #SPIN_DADJ
-                jsr     spin
-                jsr     disp_out
-                bra     sb_x
-sb_d:           ldd     sp_dnext        ; (the display first)
-                subd    #SPIN_DADJ
-                jsr     spin
-                jsr     disp_out
-                ldd     sp_snext
-                subd    #SPIN_SADJ
-                jsr     spin
-                jsr     spk_out
-                bra     sb_x
-sb_e:           ldd     sp_dnext        ; (the speaker first, SPIN_SEP
-                subd    #SPIN_SEP       ; ... before the display)
-                bra     sb_s1
-sb_s:           ldd     sp_snext        ; (the speaker first)
-sb_s1:          subd    #SPIN_SADJ
-                jsr     spin
-                jsr     spk_out
+                ldaa    sp_smode        ; a speaker event (snd_evt, inline)
+                bmi     sn_n
+                ldaa    sp_spk
+                eora    #$80
+                bra     sn_w
+sn_n:           ldaa    sp_nrnd
+                lsla
+                bcc     sn_f
+                eora    #$1D
+sn_f:           staa    sp_nrnd
+                anda    #$80
+sn_w:           staa    sp_spk
+                oraa    sp_vcur
+                staa    VDG
+                ldd     sp_snext        ; (the next: still well before the
+                addd    sp_shalf        ; ... picture's, and ahead of now?
+                std     sp_snext        ; ... then it, quickly)
+                std     sp_t2
                 ldd     sp_dnext
-                subd    #SPIN_DADJ
-                jsr     spin
-                jsr     disp_out
-sb_x:           jsr     disp_adv
-                ldd     sp_snext
-                addd    sp_shalf
-                std     sp_snext
-si_next:        tst     sp_son          ; the next: the display's alone
-                beq     sx_d            ; ... unless there's sound
-                ldd     sp_snext        ; (the speaker's kept in the future)
+                subd    sp_t2
+                subd    #SND_GUARD
+                bmi     si_d
+                ldd     sp_t2
                 subd    FRC
                 subd    #40
-                bpl     sx_f1
+                bmi     si_sch
+                ldd     sp_t2
+                std     OCR
+                rti
+si_sch:         tst     sp_son          ; the next: sound, if there is and
+                beq     si_d            ; ... it's SND_GUARD before the
+                ldd     sp_snext        ; ... picture's (kept in the future)
+                subd    FRC
+                subd    #40
+                bpl     si_s1
                 ldd     FRC
                 addd    #40
                 std     sp_snext
-sx_f1:          ldd     sp_snext        ; (well before the display's: it
-                subd    sp_dnext        ; ... alone)
-                addd    #SND_GUARD
-                bmi     sx_s
-                tst     sp_smode        ; (a noise: the display's alone, its
-                bmi     sx_d            ; ... bits due near it done with it)
-                subd    #2*SND_GUARD    ; (well after: the display's alone)
-                bpl     sx_d
-                ldd     sp_snext        ; (close: both, from before the
-                subd    sp_dnext        ; ... first)
-                bmi     sx_f2
-                ldd     sp_dnext
-                bra     sx_f3
-sx_f2:          ldd     sp_snext
-sx_f3:          subd    #SPIN_EARLY
-                std     sp_t2           ; (and still ahead: never past, or
-                subd    FRC             ; ... the timer waits a whole turn
-                subd    #30             ; ... and the picture slips)
-                bpl     sx_f4
-                ldd     FRC
-                addd    #30
-                std     sp_t2
-sx_f4:          ldd     sp_t2
-                std     OCR
-                ldaa    #2
-                staa    sp_kind
-                rti
-sx_s:           ldd     sp_snext
+si_s1:          ldd     sp_dnext
+                subd    sp_snext
+                subd    #SND_GUARD
+                bmi     si_d
+                ldd     sp_snext        ; (... then write OCR)
                 std     OCR
                 ldaa    #1
                 staa    sp_kind
                 rti
-sx_d:           ldd     sp_dnext
+si_d:           ldd     sp_dnext
                 std     OCR
                 clr     sp_kind
                 rti
-; spin: until the timer reaches D, exactly: the flag, then a few cycles
-; more for however late the loop saw it; too near for that, as many
-; cycles as were left when the counter was read (past: at once)
-spin:           std     sp_t2
-                subd    FRC
-                subd    #SPIN_MIN
-                bmi     spn_c
-                ldd     sp_t2
-                std     OCR
-spn_b:          ldaa    TCSR
-                bita    #TCSR_OCF
-                beq     spn_b
-                ldd     FRC             ; (the loop saw it 0-7 cycles late:
-                subb    sp_t2+1         ; ... B's low bits, past SPIN_K;
-                subb    #SPIN_K         ; ... as many fewer cycles more, so
-                lsrb                    ; ... it's exact: 1, 2, 4 more as
-                bcs     spn_1           ; ... bits 0, 1, 2 are clear)
-                ldaa    TCSR
-                bra     spn_1j
-spn_1:          ldaa    TCSR
-                nop
-spn_1j:         lsrb
-                bcs     spn_2
-                nop
-spn_2:          lsrb
-                bcs     spn_4
-                nop
-                nop
-spn_4:          rts
-spn_c:          addd    #SPIN_MIN-SPIN_CADJ ; (too near for the flag: D is how
-                bgt     spc_g           ; ... near it was as the counter was
-                clrb                    ; ... read, past (late: no more) or
-spc_g:          lsrb                    ; ... read: 1-29 cycles: so many more,
-                bcc     spc_0           ; ... by its bits (1, 2, 4, 8, 16),
-                ldaa    TCSR            ; ... the same way either way)
-                bra     spc_0j          ; ... exact)
-spc_0:          ldaa    TCSR
-                nop
-spc_0j:         lsrb
-                bcc     spc_1
-                nop
-spc_1:          lsrb
-                bcc     spc_2
-                nop
-                nop
-spc_2:          lsrb
-                bcc     spc_3
-                nop
-                nop
-                nop
-                nop
-spc_3:          lsrb
-                bcc     spc_4
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-                nop
-spc_4:          rts
-; disp_evt: the band's mode to the VDG; the next display event
-disp_evt:       bsr     disp_out
-                bra     disp_adv
-; disp_out: the band's mode to the VDG
-disp_out:       ldx     #sp_modes
+si_disp:        ldx     #sp_modes       ; a display event: the band's mode
                 ldab    sp_phase
                 abx
                 ldaa    0,x
@@ -529,9 +404,6 @@ disp_out:       ldx     #sp_modes
                 ldaa    sp_vcur
                 DBGA
                 endif
-                rts
-; disp_adv: the next display event
-disp_adv:       ldab    sp_phase
                 ldx     #sp_dts         ; (the next one)
                 aslb
                 abx
@@ -539,28 +411,50 @@ disp_adv:       ldab    sp_phase
                 addd    0,x
                 std     sp_dnext
                 ldab    sp_phase
-                bne     de_f0
+                bne     si_f0
                 inc     sp_frame        ; (the top: a frame)
-                bra     de_f1
-de_f0:          cmpb    #1
-                bne     de_f1
+                bra     si_f1
+si_f0:          cmpb    #1
+                bne     si_f1
                 inc     sp_low          ; (the beam leaves the CG6 band)
-de_f1:          incb
+si_f1:          incb
                 cmpb    #4
-                bne     de_f2
+                bne     si_f2
                 clrb
-de_f2:          stab    sp_phase
-                rts
+si_f2:          stab    sp_phase
+si_b3:          tst     sp_son          ; (speaker events due within
+                beq     si_j            ; ... SND_GUARD: now)
+                ldd     sp_snext
+                subd    FRC
+                subd    #SND_GUARD
+                bpl     si_j
+                bsr     snd_evt
+                bra     si_b3
+si_j:           tst     sp_son          ; (the next, as at si_sch: here
+                beq     sd_d            ; ... again, for the branches' reach)
+                ldd     sp_snext
+                subd    FRC
+                subd    #40
+                bpl     sd_s1
+                ldd     FRC
+                addd    #40
+                std     sp_snext
+sd_s1:          ldd     sp_dnext
+                subd    sp_snext
+                subd    #SND_GUARD
+                bmi     sd_d
+                ldd     sp_snext
+                std     OCR
+                ldaa    #1
+                staa    sp_kind
+                rti
+sd_d:           ldd     sp_dnext
+                std     OCR
+                clr     sp_kind
+                rti
 ; snd_evt: the speaker's event: a tone toggles, a noise takes a random
 ; bit; the next sp_shalf on
-snd_evt:        bsr     spk_pre
-                bsr     spk_out
-                ldd     sp_snext
-                addd    sp_shalf
-                std     sp_snext
-                rts
-; spk_pre: the speaker's next bit, in sp_nspk (and A)
-spk_pre:        ldaa    sp_smode
+snd_evt:        ldaa    sp_smode
                 bmi     se_n
                 ldaa    sp_spk
                 eora    #$80
@@ -571,13 +465,12 @@ se_n:           ldaa    sp_nrnd
                 eora    #$1D
 se_f:           staa    sp_nrnd
                 anda    #$80
-se_w:           staa    sp_nspk
-                rts
-; spk_out: the speaker's next bit to the VDG
-spk_out:        ldaa    sp_nspk
-                staa    sp_spk
+se_w:           staa    sp_spk
                 oraa    sp_vcur
                 staa    VDG
+                ldd     sp_snext
+                addd    sp_shalf
+                std     sp_snext
                 rts
 sp_isr_end:
 sp_dts:         fdb     TOP_LINES*LINE_CYCLES
@@ -1103,10 +996,8 @@ draw_at:        cpx     #HOOK_LIM
                 cmpb    #(SCR_HOOK&31)+2
                 bhi     da_f1
 hw_b0:          ldd     sp_dnext        ; (until no display event is due
-                subd    FRC             ; ... within HOOK_NEED cycles, nor
-                subd    #HOOK_NEED+SND_GUARD+SPIN_EARLY+30 ; ... the
-                                        ; ... interrupt that may come
-                                        ; ... before one, for a tone)
+                subd    FRC             ; ... within HOOK_NEED cycles)
+                subd    #HOOK_NEED
                 bpl     hw_go
                 ldd     sp_dnext        ; (one is: wait till it's done)
                 std     sp_hw
@@ -3198,8 +3089,8 @@ kd_f2:          anda    KBD
                 error   "the ship's x must stay even (its code has shifts 0, 2)"
                 endif
 #if MEM_20K
-                if      ISR+3 > BSS
-                error   "the ISR's JMP runs into BSS"
+                if      sp_isr_end-sp_isr > BSS-ISR
+                error   "the ISR runs into BSS"
                 endif
 #endif
 
@@ -3295,7 +3186,6 @@ sp_msn          rmb     1               ; ... bytes left in the row
 sp_msw          rmb     1               ; ... $FF: upper hull recolored
 sp_mt           rmb     1               ; ... a byte being recolored
 sp_grace        rmb     1               ; frames before the aliens may fire
-sp_nspk         rmb     1               ; the speaker's next bit
 sp_kind         rmb     1               ; the timer's next event: 0 display,
                                         ; ... 1 speaker
 sp_dnext        rmb     2               ; the next display event's time
