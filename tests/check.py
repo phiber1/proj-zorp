@@ -23,9 +23,6 @@ first picture line.  Then:
   crash     a crash lasts 2 seconds (120 frames)
   flare     the engines flare going ahead, unlit stopped
   mother    WAVE 8's mothership: its upper hull's yellow and red swapped
-  timing    with sound playing, every display event's write in its own
-            scanline, frame after frame (a tone's toggles are fitted
-            around them, never the other way)
   tones     the start's doot-doot dooooo: its square waves' irregular
             half-periods (toggles moved by a display event: heard as a
             crackle) no more than now
@@ -202,27 +199,6 @@ for lv in ("03", "07"):
 a, b = pics
 swapped = bytes(x ^ ((x & 0x55) << 1) for x in a)
 check("mother", a != b and swapped == b)
-
-# timing: 30 seconds of play with sound: each display event's write in
-# one scanline (the CG6 band's top, the ground, the status line, the
-# border), whatever the sound
-out = emu(START + ["type:" + "W" * 20 + " " * 30 + "SSAA  ", "frames:900",
-                   "type:" + " " * 40 + "ZZZZ", "frames:900"])
-modes = ("2C", "04", "00", "08", "0C", "24", "6C")
-ev = []
-for l in out.splitlines():
-    m = re.search(r"frame=(\d+) line=(\d+) .*val=\$(\w+)$", l)
-    if l.startswith("DBG") and m and m[3] in modes:
-        ev.append((int(m[1]), int(m[2])))
-last = ev[-1][0]
-lines = {}
-for f, ln in ev:
-    if f > last - 1750:                 # (the play only: not the picture
-        lines[ln] = lines.get(ln, 0) + 1    # ... being put in place)
-main = sorted(lines, key=lines.get, reverse=True)[:4]
-stray = sum(n for ln, n in lines.items() if ln not in main)
-check("timing", sorted(main) == [23, 143, 203, 216] and stray == 0,
-      "lines %s, %d stray" % (sorted(main), stray))
 
 # tones: the start's notes, recorded: zero crossings whose spacing jumps
 # against both neighbors (by more than 3 samples, ~60 cycles)

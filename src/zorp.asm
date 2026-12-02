@@ -1737,7 +1737,9 @@ pm_g0:          ldd     S_NZ,x
                 psha                    ; (its range: in a mothership stage
                 ldaa    #PS_RANGE       ; ... nearer, PS_BRANGE, so it
                 tst     sp_boss         ; ... climbs from where your aim
-                beq     pm_g2           ; ... still spans the lights)
+                beq     pm_g2           ; ... still spans the lights; but
+                jsr     esc_lane        ; ... the escort in its lane, it
+                bcs     pm_g2           ; ... flies on at it)
                 ldaa    #PS_BRANGE
 pm_g2:          staa    sp_c
                 pula
@@ -2826,6 +2828,27 @@ pr_r:           jmp     pm_nx
 pr_r1:          ldx     sp_sp
                 jmp     pm_nx
 
+; esc_lane: carry set if the escort is up and in the lane of shot X
+; (within 12 across); A = PS_RANGE then; X kept
+esc_lane:       pshx
+                ldab    S_X,x
+                ldx     #sp_al
+                tst     A_ON,x
+                beq     el_n
+                tst     A_EX,x
+                bne     el_n
+                subb    A_X,x
+                bpl     el_f1
+                negb
+el_f1:          cmpb    #12
+                bcc     el_n
+                pulx
+                ldaa    #PS_RANGE
+                sec
+                rts
+el_n:           pulx
+                clc
+                rts
 ; boss_hit: a shot meets the mothership's underside at across A (pixels)
 boss_hit:       staa    sp_c2
                 clr     sp_li
