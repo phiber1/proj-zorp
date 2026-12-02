@@ -1453,8 +1453,8 @@ al_kill:        clr     A_ON,x
                 ldab    #EX_FRAMES
                 stab    A_EX,x
                 tst     sp_boss         ; (the mothership's escort: not
-                beq     ak_f1           ; ... counted; back in 3 seconds)
-                ldab    #180
+                beq     ak_f1           ; ... counted; back in ESC_BACK
+                ldab    #ESC_BACK       ; ... frames)
                 stab    A_BK,x
                 bra     ak_f2
 ak_f1:          clr     A_LV,x
@@ -2828,8 +2828,11 @@ pr_r:           jmp     pm_nx
 pr_r1:          ldx     sp_sp
                 jmp     pm_nx
 
-; esc_lane: carry set if the escort is up and in the lane of shot X
-; (within 12 across); A = PS_RANGE then; X kept
+; esc_lane: carry set if the escort is up, come in to ESC_NEAR or nearer
+; (no picking it off far away), and in the lane of shot X (within 12
+; across); A = PS_RANGE then; X kept
+ESC_NEAR        equ     28
+ESC_BACK        equ     60
 esc_lane:       pshx
                 ldab    S_X,x
                 ldx     #sp_al
@@ -2837,6 +2840,9 @@ esc_lane:       pshx
                 beq     el_n
                 tst     A_EX,x
                 bne     el_n
+                ldaa    A_NZ,x
+                cmpa    #ESC_NEAR
+                bcs     el_n
                 subb    A_X,x
                 bpl     el_f1
                 negb
