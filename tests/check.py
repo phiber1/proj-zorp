@@ -19,10 +19,16 @@ first picture line.  Then:
             place; no illegal instructions; the frame counter moving
   boss      the same, through to the mothership's stages (V three times)
   over      GAME OVER: "GAME OVER" and the score, right-justified
-  bonus     an extra ship at 10000 points, the next at 20000
+  bonus     an extra ship at 5000 points, the next at 10000
   crash     a crash lasts 2 seconds (120 frames)
   flare     the engines flare going ahead, unlit stopped
   mother    WAVE 8's mothership: its upper hull's yellow and red swapped
+  timing    with sound playing, every display event's write in its own
+            scanline, frame after frame (a tone's toggles are fitted
+            around them, never the other way)
+  tones     the start's doot-doot dooooo: few irregular half-periods in
+            its square waves (toggles moved by a display event: heard as
+            a crackle)
 """
 import os
 import random
@@ -149,7 +155,7 @@ SCORE, SHIPS, CRASH = sym("sp_score"), sym("sp_ships"), sym("sp_crash")
 LINE = sym("SCORE")
 
 # over: a crash with no ships left, the score 15258 (the next extra ship
-# at 20000)
+# put at 20000)
 out = emu(START + ["poke:%s,3B9A" % hexw(SCORE), "poke:%s,4E20" % hexw(sym("sp_nextb")),
                    "poke:%s,00" % hexw(SHIPS),
                    "poke:%s,02" % hexw(CRASH), "frames:200",
@@ -157,13 +163,13 @@ out = emu(START + ["poke:%s,3B9A" % hexw(SCORE), "poke:%s,4E20" % hexw(sym("sp_n
 line = text(mems(out)[0])
 check("over", line == "GAME OVER            SCORE 15258", repr(line))
 
-# bonus: 10000 points: a ship more, the next at 20000
+# bonus: 5000 points: a ship more, the next at 10000
 NEXTB = sym("sp_nextb")
-out = emu(START + ["mem:%s,5" % hexw(SCORE), "poke:%s,2710" % hexw(SCORE),
+out = emu(START + ["mem:%s,5" % hexw(SCORE), "poke:%s,1388" % hexw(SCORE),
                    "frames:5", "mem:%s,5" % hexw(SCORE), "frames:20",
                    "mem:%s,32" % hexw(LINE)])
 m = mems(out)
-check("bonus", m[1][4] == m[0][4] + 1 and m[1][2:4] == b"\x4E\x20" and
+check("bonus", m[1][4] == m[0][4] + 1 and m[1][2:4] == b"\x27\x10" and
       "EXTRA SHIP!" in text(m[2]), "ships %d -> %d" % (m[0][4], m[1][4]))
 
 # crash: 120 frames
@@ -196,6 +202,36 @@ for lv in ("03", "07"):
 a, b = pics
 swapped = bytes(x ^ ((x & 0x55) << 1) for x in a)
 check("mother", a != b and swapped == b)
+
+# timing: 30 seconds of play with sound: each display event's write in
+# one scanline (the CG6 band's top, the ground, the status line, the
+# border), whatever the sound
+out = emu(START + ["type:" + "W" * 20 + " " * 30 + "SSAA  ", "frames:900",
+                   "type:" + " " * 40 + "ZZZZ", "frames:900"])
+modes = ("2C", "04", "00", "08", "0C", "24", "6C")
+lines = {}
+for l in out.splitlines():
+    m = re.search(r"line=(\d+) .*val=\$(\w+)$", l)
+    if l.startswith("DBG") and m and m[2] in modes:
+        lines[int(m[1])] = lines.get(int(m[1]), 0) + 1
+main = sorted(lines, key=lines.get, reverse=True)[:4]
+stray = sum(n for ln, n in lines.items() if ln not in main)
+check("timing", sorted(main) == [23, 143, 203, 216] and stray == 0,
+      "lines %s, %d stray" % (sorted(main), stray))
+
+# tones: the start's notes, recorded: zero crossings whose spacing jumps
+# against both neighbors (by more than 3 samples, ~60 cycles)
+import array
+import tempfile
+raw = os.path.join(tempfile.mkdtemp(), "a.raw")
+emu(CAL + ["audio:" + raw, "type: ", "frames:200"])
+smp = array.array("h", open(raw, "rb").read())
+xs = [i for i in range(1, len(smp)) if (smp[i - 1] < 0) != (smp[i] < 0)]
+iv = [xs[i + 1] - xs[i] for i in range(len(xs) - 1)]
+odd = sum(1 for i in range(1, len(iv) - 1)
+          if abs(iv[i] - iv[i - 1]) > 3 and abs(iv[i] - iv[i + 1]) > 3)
+check("tones", odd < 120, "%d irregular of %d half-periods (201 before the "
+      "toggles were fitted)" % (odd, len(iv)))
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)
