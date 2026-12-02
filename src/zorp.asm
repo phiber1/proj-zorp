@@ -1917,10 +1917,10 @@ ng_b2:          clr     S_ON,x
                 clr     sp_leadk
                 ldaa    #6              ; (the first WAVE's quota, shown
                 staa    sp_lleft        ; ... after the lead in)
-                ldx     #s_player
-                jsr     message
-                ldaa    #LEAD+2         ; (outlasting the lead in, so the
-                staa    sp_msgt         ; ... next message takes over)
+                ldx     #s_start        ; (PLAYER 1, WAVE 1: the lead in
+                jsr     message         ; ... says both; it's over as the
+                ldaa    #LEAD+2         ; ... aliens come in: see
+                staa    sp_msgt         ; ... new_level)
                 ldd     #0              ; (doot-doot dooooo)
                 std     sp_eptr
                 clr     sp_epri
@@ -1938,6 +1938,8 @@ new_level:      ldaa    #6
                 ldaa    #9
 nl_f1:          staa    sp_lleft
                 clr     sp_vic
+                ldaa    sp_rdy          ; (the game's lead in just over: its
+                staa    sp_said         ; ... message said the WAVE)
                 jsr     new_round
                 ldab    sp_level        ; (the ground in the WAVE's color)
                 decb
@@ -1950,7 +1952,12 @@ nl_f1:          staa    sp_lleft
                 ldaa    1,x
                 staa    sp_gcol
                 jsr     gr_redo
-                ldx     #s_wave         ; ("WAVE n": the level, as the
+                tst     sp_said         ; (the lead in said it: the status
+                beq     nl_g3           ; ... line now)
+                ldaa    #1
+                staa    sp_msgt
+                bra     nl_f5
+nl_g3:          ldx     #s_wave         ; ("WAVE n": the level, as the
                 ldaa    sp_level        ; ... player counts it; every
                 anda    #3              ; ... fourth, the mothership)
                 bne     nl_f3
@@ -1971,7 +1978,7 @@ nl_f4:
                 jsr     digit
 nl_f2:          ldd     #1
                 jsr     digit
-                ldaa    sp_level
+nl_f5:          ldaa    sp_level
                 anda    #3
                 bne     next_wave
                 jmp     boss_start
@@ -2158,6 +2165,8 @@ s_wave:         fcc     "      WAVE 1    GET READY!      "
 s_mdone:        fcc     "MOTHERSHIP DESTROYED!   +2000   "
                 fcb     0
 s_mship:        fcc     " WAVE 4   MOTHERSHIP GET READY! "
+                fcb     0
+s_start:        fcc     " PLAYER 1   WAVE 1   GET READY! "
                 fcb     0
 s_player:       fcc     "     PLAYER 1   GET READY!      "
                 fcb     0
@@ -3259,6 +3268,7 @@ sp_lead         rmb     1               ; frames of a pause left
 sp_leadk        rmb     1               ; ... then: 0 the first WAVE, 1 the
                                         ; ... aliens come in
 sp_orel         rmb     1               ; game over: $FF once SPACE was up
+sp_said         rmb     1               ; new_level: its WAVE already said
 sp_crash        rmb     1               ; frames of a crash left
 sp_boom         rmb     1               ; the ship's burst drawn
 sp_bx           rmb     2               ; ... where
