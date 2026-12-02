@@ -39,7 +39,6 @@ reads PRESS SPACE, then press SPACE. W and Z move a line at a time.
 | W / Z | faster / slower (a little backwards, too) |
 | A / S | left / right |
 | SPACE | fire |
-| 1-5 | top speed: 64, 80, 96, 112, 128 |
 
 A joystick works through a PiKey-10.
 
@@ -71,7 +70,8 @@ You'll need:
 - Python 3
 - Chromium, for `make docs` (the one-pager)
 
-The default build is a test build: V ends a WAVE at once. `make DEBUG=0`
+The default build is a test build: V ends a WAVE at once, and 1-5 set
+the top speed (64-128; the game plays at 96). `make DEBUG=0`
 builds without it.
 
 The sprites are drawn as text art in `tools/bigspr.py`, which compiles

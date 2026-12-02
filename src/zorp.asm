@@ -57,7 +57,7 @@
 ;           top speed 96, backwards 32
 ;   A / S   the ship left / right (kept over the road's top)
 ;   SPACE   fire
-;   1-5     the top speed: 64, 80, 96, 112, 128 (for choosing one)
+;   1-5     the top speed: 64, 80, 96, 112, 128 (a test build only)
 ;   V       the level's end at once (a test build only)
 ; (The picture is put in place once, at the start.)
 
@@ -238,8 +238,8 @@ pl_loop:        jsr     wait_frame      ; (the beam: at the top)
                 ldaa    sp_frame        ; (the other keys every 4th frame)
                 anda    #3
                 bne     pl_f9
-                jsr     topspeed
                 if      DEBUG
+                jsr     topspeed        ; (1-5: a test build only)
                 ldaa    #'V'            ; V: the level's end (a test build
                 ldab    #$20            ; ... only)
                 jsr     press
@@ -299,6 +299,7 @@ th_f2:          ldd     sp_speed        ; (over a new, lower top speed: down
                 std     sp_speed
 th_r:           rts
 
+                if      DEBUG
 ; topspeed: keys 1-5 set the top speed (shown a moment)
 topspeed:       ldaa    #'1'
                 staa    sp_c2
@@ -321,6 +322,8 @@ ts_hit:         ldab    sp_c2           ; (64 + 16 x (key - 1))
                 ldx     #SCORE+10
                 ldd     sp_maxsp
                 jmp     num3
+
+                endif
 
 ; wait_frame: until the next top event
 wait_frame:     ldaa    sp_frame
@@ -2176,8 +2179,10 @@ s_bonus:        fcc     "          EXTRA SHIP!           "
                 fcb     0
 s_over:         fcc     "GAME OVER            SCORE 00000"
                 fcb     0
+                if      DEBUG
 s_max:          fcc     "TOP SPEED 000                   "
                 fcb     0
+                endif
 
 ; ---------------------------------------------------------- the level end
 ; vic_start: the level's end: no aliens or shots left on screen
