@@ -821,8 +821,52 @@ sr_f4:          ldx     sp_op
                 bne     sr_b4
                 rts
 
-; ship_draw: the ship (leaving: shrinking, then gone)
-ship_draw:      ldaa    sp_vic          ; leaving? (its first stage: the
+; ship_draw: the ship (leaving: shrinking, then gone; hit: it bursts,
+; BOOM_T frames, then it's gone till the next; none at GAME OVER)
+BOOM_T          equ     50
+ship_draw:      tst     sp_crash
+                bne     sb_hit
+                tst     sp_over
+                beq     sb_live
+                rts
+sb_hit:         ldaa    sp_sxd          ; (the ship still there: sky, and
+                cmpa    #$FF            ; ... where the burst goes, over
+                beq     sb_f1           ; ... its middle on whole bytes)
+                jsr     ship_wipe
+                ldaa    #$FF
+                staa    sp_sxd
+                ldaa    #SHIP_Y
+                ldab    #32
+                mul
+                addd    #SCREEN
+                std     sp_bx
+                ldab    sp_sx
+                addb    #4
+                lsrb
+                lsrb
+                clra
+                addd    sp_bx
+                std     sp_bx
+sb_f1:          ldaa    sp_crash        ; (bursting: its two frames by
+                cmpa    #CRASH_T-BOOM_T ; ... turns)
+                bcs     sb_f2
+                ldaa    #1
+                staa    sp_boom
+                ldx     sp_bx
+                jsr     x4e
+                ldx     sp_bx
+                ldaa    sp_crash
+                anda    #4
+                beq     sb_a
+                jmp     x4b
+sb_a:           jmp     x4a
+sb_f2:          tst     sp_boom         ; (done: sky)
+                beq     sb_r
+                clr     sp_boom
+                ldx     sp_bx
+                jmp     x4e
+sb_r:           rts
+sb_live:        ldaa    sp_vic          ; leaving? (its first stage: the
                 cmpa    #2              ; ... ship as it is)
                 bcc     sr_vic
                 ldaa    sp_sxd          ; (jumped more than 4 pixels since
@@ -2267,9 +2311,9 @@ C5              equ     855
 E5              equ     679
 G5              equ     571
 C6              equ     428
-fx_ready:       SEG     7,1,C5,0        ; doot-doot dooooo: player one,
-                SEG     4,0,C5,0        ; ... ready
-                SEG     7,1,C5,0
+fx_ready:       SEG     8,1,C5,0        ; doot-doot dooooo: player one,
+                SEG     4,0,C5,0        ; ... ready (the second doot half
+                SEG     4,1,C5,0        ; ... the first)
                 SEG     4,0,C5,0
                 SEG     32,1,G5,0
                 fcb     0
@@ -3216,6 +3260,8 @@ sp_leadk        rmb     1               ; ... then: 0 the first WAVE, 1 the
                                         ; ... aliens come in
 sp_orel         rmb     1               ; game over: $FF once SPACE was up
 sp_crash        rmb     1               ; frames of a crash left
+sp_boom         rmb     1               ; the ship's burst drawn
+sp_bx           rmb     2               ; ... where
 sp_over         rmb     1               ; frames of "game over" left
 sp_vic          rmb     1               ; the level's end: its stage (0: none)
 sp_vt           rmb     1               ; ... frames into it
